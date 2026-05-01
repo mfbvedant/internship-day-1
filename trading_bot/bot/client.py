@@ -1,5 +1,5 @@
 # bot/client.py
-# Binance Futures Testnet API client.
+# Binance Testnet API client.
 # Handles authentication (HMAC-SHA256 signing), request dispatch,
 # and structured error handling — all built on plain ``requests``.
 
@@ -17,7 +17,7 @@ from bot.logging_config import get_logger
 logger = get_logger(__name__)
 
 # ── Constants ────────────────────────────────────────────────────────
-BASE_URL = "https://testnet.binancefuture.com"
+BASE_URL = "https://testnet.binance.vision"
 RECV_WINDOW = 5000  # ms tolerance for timestamp drift
 
 
@@ -44,7 +44,7 @@ class NetworkError(Exception):
 
 # ── Client ───────────────────────────────────────────────────────────
 class BinanceClient:
-    """Lightweight wrapper around the Binance Futures Testnet REST API.
+    """Lightweight wrapper around the Binance Testnet REST API.
 
     Args:
         api_key:    API key. Falls back to ``BINANCE_API_KEY`` env var.
@@ -74,7 +74,6 @@ class BinanceClient:
         self._session = requests.Session()
         self._session.headers.update({
             "X-MBX-APIKEY": self.api_key,
-            "Content-Type": "application/x-www-form-urlencoded",
         })
 
     # ── Signing ──────────────────────────────────────────────────────
@@ -128,8 +127,7 @@ class BinanceClient:
             response = self._session.request(
                 method,
                 url,
-                params=params if method == "GET" else None,
-                data=params if method != "GET" else None,
+                params=params,
                 timeout=self.timeout,
             )
         except requests.exceptions.ConnectionError as exc:
@@ -163,11 +161,11 @@ class BinanceClient:
     # ── Public endpoints (no signature) ──────────────────────────────
 
     def get_server_time(self) -> Dict[str, Any]:
-        """Return the exchange server time (``/fapi/v1/time``).
+        """Return the exchange server time (``/api/v3/time``).
 
         Useful for clock-sync checks before placing orders.
         """
-        data = self._request("GET", "/fapi/v1/time")
+        data = self._request("GET", "/api/v3/time")
         logger.info("Server time: %s", data.get("serverTime"))
         return data
 
@@ -181,7 +179,7 @@ class BinanceClient:
         params: Dict[str, Any] = {}
         if symbol:
             params["symbol"] = symbol.upper()
-        data = self._request("GET", "/fapi/v1/exchangeInfo", params=params)
+        data = self._request("GET", "/api/v3/exchangeInfo", params=params)
         logger.info(
             "Exchange info fetched — %d symbol(s)",
             len(data.get("symbols", [])),
@@ -209,7 +207,7 @@ class BinanceClient:
             )
         """
         logger.info("Placing order: %s", params)
-        data = self._request("POST", "/fapi/v1/order", params=params, signed=True)
+        data = self._request("POST", "/api/v3/order", params=params, signed=True)
         logger.info(
             "Order placed — orderId=%s, status=%s",
             data.get("orderId"),
@@ -225,7 +223,7 @@ class BinanceClient:
             order_id: Numeric order ID returned by :meth:`place_order`.
         """
         params = {"symbol": symbol.upper(), "orderId": order_id}
-        data = self._request("GET", "/fapi/v1/order", params=params, signed=True)
+        data = self._request("GET", "/api/v3/order", params=params, signed=True)
         logger.info(
             "Order %s status: %s",
             order_id,
