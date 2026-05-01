@@ -1,0 +1,6 @@
+# requirements.txt
+# Python dependencies for the trading bot.
+# Populate with packages as features are implemented, e.g.:
+#   requests
+#   websocket-client
+#   python-dotenv
