@@ -1,6 +1,5 @@
 # requirements.txt
-# Python dependencies for the trading bot.
-# Populate with packages as features are implemented, e.g.:
-#   requests
-#   websocket-client
-#   python-dotenv
+# Python dependencies for the Binance Futures Testnet trading bot.
+
+requests>=2.31.0
+python-dotenv>=1.0.0

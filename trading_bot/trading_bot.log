@@ -1,0 +1,8 @@
+2026-05-01 12:15:54 | INFO     | test | Logging works!
+2026-05-01 12:15:54 | DEBUG    | test | Debug hidden from console but written to file
+2026-05-01 12:57:29 | INFO     | __main__ | Trading bot started
+2026-05-01 12:57:29 | DEBUG    | __main__ | CLI args: {'symbol': 'BTCUSDT', 'side': 'BUY', 'order_type': 'MARKET', 'quantity': 0.001, 'price': None, 'api_key': None, 'api_secret': None}
+2026-05-01 12:57:29 | INFO     | bot.orders | Validating order parameters …
+2026-05-01 12:57:29 | DEBUG    | bot.validators | Validated order params: {'symbol': 'BTCUSDT', 'side': 'BUY', 'type': 'MARKET', 'quantity': 0.001}
+2026-05-01 12:57:29 | INFO     | bot.orders | Order preview — BUY MARKET BTCUSDT qty=0.001
+2026-05-01 12:57:29 | ERROR    | __main__ | Validation error: 'charmap' codec can't encode characters in position 2-45: character maps to <undefined>
