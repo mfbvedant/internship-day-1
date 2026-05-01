@@ -1,8 +1,9 @@
 # bot/orders.py
 # Order placement logic for the trading bot.
-# Validates inputs, builds payloads, dispatches via BinanceClient,
-# and returns a clean, formatted result dict.
+# Validates inputs, fetches symbol precision, rounds values,
+# dispatches via BinanceClient, and returns a clean formatted result dict.
 
+import math
 from typing import Any, Dict, Optional
 
 from bot.client import BinanceClient, BinanceAPIError, NetworkError
@@ -12,7 +13,16 @@ from bot.validators import validate_all
 logger = get_logger(__name__)
 
 
-# ── Helpers ──────────────────────────────────────────────────────────
+# -- Helpers ------------------------------------------------------------------
+
+def _truncate(value: float, precision: int) -> float:
+    """Truncate (floor) a float to the given number of decimal places.
+
+    Binance requires truncation, not rounding, to avoid exceeding limits.
+    """
+    factor = 10 ** precision
+    return math.floor(value * factor) / factor
+
 
 def _print_order_preview(params: Dict[str, Any]) -> None:
     """Print a human-readable summary of what we're about to send."""
@@ -57,7 +67,7 @@ def _format_response(raw: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-# ── Public API ───────────────────────────────────────────────────────
+# -- Public API ---------------------------------------------------------------
 
 def place_order(
     client: BinanceClient,
@@ -67,7 +77,7 @@ def place_order(
     quantity: float,
     price: Optional[float] = None,
 ) -> Dict[str, Any]:
-    """Validate, preview, send, and return a formatted order result.
+    """Validate, fetch precision, preview, send, and return a formatted result.
 
     Args:
         client:     An initialised :class:`BinanceClient` instance.
@@ -86,17 +96,47 @@ def place_order(
         BinanceAPIError:  If the exchange rejects the order.
         NetworkError:     If the request cannot reach the exchange.
     """
-    # ── 1. Validate ──────────────────────────────────────────────────
-    logger.info("Validating order parameters …")
+    # -- 1. Validate ----------------------------------------------------------
+    logger.info("Validating order parameters ...")
     try:
         params = validate_all(symbol, side, order_type, quantity, price)
     except ValueError as exc:
         logger.error("Validation failed: %s", exc)
         raise
 
-    # ── 2. Preview ───────────────────────────────────────────────────
+    # -- 2. Fetch symbol precision and round values ---------------------------
+    logger.info("Fetching symbol precision for %s ...", params["symbol"])
+    try:
+        qty_prec, price_prec, min_qty = client.get_symbol_precision(params["symbol"])
+    except ValueError as exc:
+        logger.error("Precision lookup failed: %s", exc)
+        raise
+
+    # Truncate quantity to exchange precision
+    raw_qty = params["quantity"]
+    params["quantity"] = _truncate(raw_qty, qty_prec)
+    if params["quantity"] < min_qty:
+        raise ValueError(
+            f"Quantity {raw_qty} truncated to {params['quantity']} "
+            f"is below minimum {min_qty} for {params['symbol']}"
+        )
     logger.info(
-        "Order preview — %s %s %s qty=%s%s",
+        "Quantity adjusted: %s -> %s (precision=%d, minQty=%s)",
+        raw_qty, params["quantity"], qty_prec, min_qty,
+    )
+
+    # Truncate price for LIMIT orders
+    if params["type"] == "LIMIT" and params.get("price") is not None:
+        raw_price = params["price"]
+        params["price"] = _truncate(raw_price, price_prec)
+        logger.info(
+            "Price adjusted: %s -> %s (precision=%d)",
+            raw_price, params["price"], price_prec,
+        )
+
+    # -- 3. Preview -----------------------------------------------------------
+    logger.info(
+        "Order preview -- %s %s %s qty=%s%s",
         params["side"],
         params["type"],
         params["symbol"],
@@ -105,8 +145,8 @@ def place_order(
     )
     _print_order_preview(params)
 
-    # ── 3. Send ──────────────────────────────────────────────────────
-    logger.info("Submitting order to Binance …")
+    # -- 4. Send --------------------------------------------------------------
+    logger.info("Submitting order to Binance ...")
     try:
         raw_response = client.place_order(**params)
     except BinanceAPIError as exc:
@@ -119,10 +159,10 @@ def place_order(
         logger.error("Network failure while placing order: %s", exc)
         raise
 
-    # ── 4. Format & display ──────────────────────────────────────────
+    # -- 5. Format & display --------------------------------------------------
     result = _format_response(raw_response)
     logger.info(
-        "Order %s filled — status=%s, executedQty=%s, avgPrice=%s",
+        "Order %s filled -- status=%s, executedQty=%s, avgPrice=%s",
         result["orderId"],
         result["status"],
         result["executedQty"],

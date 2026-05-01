@@ -1,13 +1,15 @@
 # bot/client.py
 # Binance Futures Testnet API client.
 # Handles authentication (HMAC-SHA256 signing), request dispatch,
-# and structured error handling — all built on plain ``requests``.
+# server-time sync, symbol precision lookup, and structured error handling
+# -- all built on plain ``requests``.
 
 import hashlib
 import hmac
+import math
 import os
 import time
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Tuple
 from urllib.parse import urlencode
 
 import requests
@@ -16,12 +18,12 @@ from bot.logging_config import get_logger
 
 logger = get_logger(__name__)
 
-# ── Constants ────────────────────────────────────────────────────────
+# -- Constants ----------------------------------------------------------------
 BASE_URL = "https://testnet.binancefuture.com"
 RECV_WINDOW = 5000  # ms tolerance for timestamp drift
 
 
-# ── Custom Exceptions ────────────────────────────────────────────────
+# -- Custom Exceptions --------------------------------------------------------
 class BinanceAPIError(Exception):
     """Raised when the Binance API returns a non-success response."""
 
@@ -42,7 +44,7 @@ class NetworkError(Exception):
         super().__init__(f"Network error: {message}")
 
 
-# ── Client ───────────────────────────────────────────────────────────
+# -- Client -------------------------------------------------------------------
 class BinanceClient:
     """Lightweight wrapper around the Binance Futures Testnet REST API.
 
@@ -64,10 +66,11 @@ class BinanceClient:
         self.api_secret = api_secret or os.getenv("BINANCE_API_SECRET", "")
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
+        self._time_offset: int = 0  # ms difference: server - local
 
         if not self.api_key or not self.api_secret:
             logger.warning(
-                "API credentials missing — authenticated endpoints will fail. "
+                "API credentials missing -- authenticated endpoints will fail. "
                 "Set BINANCE_API_KEY / BINANCE_API_SECRET or pass them directly."
             )
 
@@ -76,11 +79,35 @@ class BinanceClient:
             "X-MBX-APIKEY": self.api_key,
         })
 
-    # ── Signing ──────────────────────────────────────────────────────
+        # Sync clock on init so signed requests use accurate timestamps
+        self._sync_time()
+
+    # -- Time sync ------------------------------------------------------------
+
+    def _sync_time(self) -> None:
+        """Calculate offset between local clock and Binance server clock."""
+        try:
+            server_time = self.get_server_time()["serverTime"]
+            local_time = int(time.time() * 1000)
+            self._time_offset = server_time - local_time
+            logger.info(
+                "Clock synced -- offset=%dms (server ahead)" if self._time_offset >= 0
+                else "Clock synced -- offset=%dms (server behind)",
+                self._time_offset,
+            )
+        except Exception as exc:
+            logger.warning("Clock sync failed, using local time: %s", exc)
+            self._time_offset = 0
+
+    def _server_timestamp(self) -> int:
+        """Return current timestamp adjusted to Binance server clock."""
+        return int(time.time() * 1000) + self._time_offset
+
+    # -- Signing --------------------------------------------------------------
 
     def _sign(self, params: Dict[str, Any]) -> Dict[str, Any]:
         """Add ``timestamp``, ``recvWindow``, and HMAC-SHA256 ``signature``."""
-        params["timestamp"] = int(time.time() * 1000)
+        params["timestamp"] = self._server_timestamp()
         params["recvWindow"] = RECV_WINDOW
         query_string = urlencode(params)
         signature = hmac.new(
@@ -91,7 +118,7 @@ class BinanceClient:
         params["signature"] = signature
         return params
 
-    # ── HTTP helpers ─────────────────────────────────────────────────
+    # -- HTTP helpers ---------------------------------------------------------
 
     def _request(
         self,
@@ -103,7 +130,7 @@ class BinanceClient:
         """Send an HTTP request and return the parsed JSON response.
 
         Args:
-            method:  HTTP verb (``GET``, ``POST``, ``DELETE``, …).
+            method:  HTTP verb (``GET``, ``POST``, ``DELETE``).
             path:    API path, e.g. ``/fapi/v1/order``.
             params:  Query / body parameters.
             signed:  If ``True``, attach HMAC-SHA256 signature.
@@ -121,7 +148,7 @@ class BinanceClient:
         if signed:
             params = self._sign(params)
 
-        logger.debug("→ %s %s | params=%s", method, url, params)
+        logger.debug("-> %s %s | params=%s", method, url, params)
 
         try:
             response = self._session.request(
@@ -137,7 +164,7 @@ class BinanceClient:
         except requests.exceptions.RequestException as exc:
             raise NetworkError(str(exc), original=exc)
 
-        logger.debug("← %s %s | status=%d", method, url, response.status_code)
+        logger.debug("<- %s %s | status=%d", method, url, response.status_code)
 
         # Binance always returns JSON, even on errors
         try:
@@ -158,13 +185,10 @@ class BinanceClient:
 
         return data
 
-    # ── Public endpoints (no signature) ──────────────────────────────
+    # -- Public endpoints (no signature) --------------------------------------
 
     def get_server_time(self) -> Dict[str, Any]:
-        """Return the exchange server time (``/fapi/v1/time``).
-
-        Useful for clock-sync checks before placing orders.
-        """
+        """Return the exchange server time (``/fapi/v1/time``)."""
         data = self._request("GET", "/fapi/v1/time")
         logger.info("Server time: %s", data.get("serverTime"))
         return data
@@ -181,12 +205,44 @@ class BinanceClient:
             params["symbol"] = symbol.upper()
         data = self._request("GET", "/fapi/v1/exchangeInfo", params=params)
         logger.info(
-            "Exchange info fetched — %d symbol(s)",
+            "Exchange info fetched -- %d symbol(s)",
             len(data.get("symbols", [])),
         )
         return data
 
-    # ── Signed endpoints ─────────────────────────────────────────────
+    def get_symbol_precision(self, symbol: str) -> Tuple[int, int, float]:
+        """Fetch quantity precision, price precision, and min qty for a symbol.
+
+        Returns:
+            (quantity_precision, price_precision, min_qty)
+
+        Raises:
+            ValueError: If the symbol is not found on the exchange.
+        """
+        symbol = symbol.upper()
+        info = self.get_exchange_info(symbol)
+
+        for s in info.get("symbols", []):
+            if s["symbol"] == symbol:
+                qty_precision = s.get("quantityPrecision", 3)
+                price_precision = s.get("pricePrecision", 2)
+
+                # Extract min quantity from LOT_SIZE filter if available
+                min_qty = 0.001  # safe default
+                for f in s.get("filters", []):
+                    if f.get("filterType") == "LOT_SIZE":
+                        min_qty = float(f.get("minQty", min_qty))
+                        break
+
+                logger.info(
+                    "Symbol %s precision -- qty=%d, price=%d, minQty=%s",
+                    symbol, qty_precision, price_precision, min_qty,
+                )
+                return qty_precision, price_precision, min_qty
+
+        raise ValueError(f"Symbol '{symbol}' not found on exchange")
+
+    # -- Signed endpoints -----------------------------------------------------
 
     def place_order(self, **params: Any) -> Dict[str, Any]:
         """Place a new order on Binance Futures Testnet.
@@ -209,7 +265,7 @@ class BinanceClient:
         logger.info("Placing order: %s", params)
         data = self._request("POST", "/fapi/v1/order", params=params, signed=True)
         logger.info(
-            "Order placed — orderId=%s, status=%s",
+            "Order placed -- orderId=%s, status=%s",
             data.get("orderId"),
             data.get("status"),
         )
