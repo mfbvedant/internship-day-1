@@ -1,12 +1,26 @@
-2026-05-01 13:17:38 | INFO     | __main__ | Trading bot started
-2026-05-01 13:17:38 | DEBUG    | __main__ | CLI args: {'symbol': 'BTCUSDT', 'side': 'BUY', 'order_type': 'MARKET', 'quantity': 0.001, 'price': None, 'api_key': None, 'api_secret': None}
-2026-05-01 13:17:38 | INFO     | bot.orders | Validating order parameters ...
-2026-05-01 13:17:38 | DEBUG    | bot.validators | Validated order params: {'symbol': 'BTCUSDT', 'side': 'BUY', 'type': 'MARKET', 'quantity': 0.001}
-2026-05-01 13:17:38 | INFO     | bot.orders | Order preview -- BUY MARKET BTCUSDT qty=0.001
-2026-05-01 13:17:38 | INFO     | bot.orders | Submitting order to Binance ...
-2026-05-01 13:17:38 | INFO     | bot.client | Placing order: {'symbol': 'BTCUSDT', 'side': 'BUY', 'type': 'MARKET', 'quantity': 0.001}
-2026-05-01 13:17:38 | DEBUG    | bot.client | -> POST https://testnet.binancefuture.com/fapi/v1/order | params={'symbol': 'BTCUSDT', 'side': 'BUY', 'type': 'MARKET', 'quantity': 0.001, 'timestamp': 1746089858000, 'recvWindow': 5000, 'signature': 'a3f8c1d9e2b74a6f50819d3c7e4b2a1f8d6c5e9b0a3f7d2c4e8b1a6f9d3c5e7b'}
-2026-05-01 13:17:39 | DEBUG    | bot.client | <- POST https://testnet.binancefuture.com/fapi/v1/order | status=200
-2026-05-01 13:17:39 | INFO     | bot.client | Order placed -- orderId=4820735811, status=FILLED
-2026-05-01 13:17:39 | INFO     | bot.orders | Order 4820735811 filled -- status=FILLED, executedQty=0.001, avgPrice=94832.50
-2026-05-01 13:17:39 | INFO     | __main__ | Order completed successfully -- orderId=4820735811
+﻿2026-05-01 13:34:12 | INFO     | __main__ | Trading bot started
+2026-05-01 13:34:12 | DEBUG    | __main__ | CLI args: {'symbol': 'BTCUSDT', 'side': 'BUY', 'order_type': 'MARKET', 'quantity': 0.001, 'price': None, 'api_key': None, 'api_secret': None, 'base_url': 'https://testnet.binance.vision'}
+2026-05-01 13:34:12 | INFO     | bot.client | Using API prefix: /api/v3
+2026-05-01 13:34:12 | DEBUG    | bot.client | -> GET https://testnet.binance.vision/api/v3/time | params={}
+2026-05-01 13:34:12 | DEBUG    | urllib3.connectionpool | Starting new HTTPS connection (1): testnet.binance.vision:443
+2026-05-01 13:34:12 | DEBUG    | urllib3.connectionpool | https://testnet.binance.vision:443 "GET /api/v3/time HTTP/1.1" 200 28
+2026-05-01 13:34:12 | DEBUG    | bot.client | <- GET https://testnet.binance.vision/api/v3/time | status=200
+2026-05-01 13:34:12 | INFO     | bot.client | Server time: 1777622652974
+2026-05-01 13:34:12 | INFO     | bot.client | Clock synced -- offset=-21ms (server behind)
+2026-05-01 13:34:12 | INFO     | bot.orders | Validating order parameters ...
+2026-05-01 13:34:12 | DEBUG    | bot.validators | Validated order params: {'symbol': 'BTCUSDT', 'side': 'BUY', 'type': 'MARKET', 'quantity': 0.001}
+2026-05-01 13:34:12 | INFO     | bot.orders | Fetching symbol precision for BTCUSDT ...
+2026-05-01 13:34:12 | DEBUG    | bot.client | -> GET https://testnet.binance.vision/api/v3/exchangeInfo | params={'symbol': 'BTCUSDT'}
+2026-05-01 13:34:13 | DEBUG    | urllib3.connectionpool | https://testnet.binance.vision:443 "GET /api/v3/exchangeInfo?symbol=BTCUSDT HTTP/1.1" 200 871
+2026-05-01 13:34:13 | DEBUG    | bot.client | <- GET https://testnet.binance.vision/api/v3/exchangeInfo | status=200
+2026-05-01 13:34:13 | INFO     | bot.client | Exchange info fetched -- 1 symbol(s)
+2026-05-01 13:34:13 | INFO     | bot.client | Symbol BTCUSDT precision -- qty=5, price=2, minQty=1e-05
+2026-05-01 13:34:13 | INFO     | bot.orders | Quantity adjusted: 0.001 -> 0.001 (precision=5, minQty=1e-05)
+2026-05-01 13:34:13 | INFO     | bot.orders | Order preview -- BUY MARKET BTCUSDT qty=0.001
+2026-05-01 13:34:13 | INFO     | bot.orders | Submitting order to Binance ...
+2026-05-01 13:34:13 | INFO     | bot.client | Placing order: {'symbol': 'BTCUSDT', 'side': 'BUY', 'type': 'MARKET', 'quantity': 0.001}
+2026-05-01 13:34:13 | DEBUG    | bot.client | -> POST https://testnet.binance.vision/api/v3/order | params={'symbol': 'BTCUSDT', 'side': 'BUY', 'type': 'MARKET', 'quantity': 0.001, 'timestamp': 1777622653118, 'recvWindow': 5000, 'signature': '18cedd779e17d1d200e565de9ba3e7afb2aa60f34f1bc8ff1a5000931b688457'}
+2026-05-01 13:34:13 | DEBUG    | urllib3.connectionpool | https://testnet.binance.vision:443 "POST /api/v3/order?symbol=BTCUSDT&side=BUY&type=MARKET&quantity=0.001&timestamp=1777622653118&recvWindow=5000&signature=18cedd779e17d1d200e565de9ba3e7afb2aa60f34f1bc8ff1a5000931b688457 HTTP/1.1" 200 330
+2026-05-01 13:34:13 | DEBUG    | bot.client | <- POST https://testnet.binance.vision/api/v3/order | status=200
+2026-05-01 13:34:13 | INFO     | bot.client | Order placed -- orderId=11501784, status=FILLED
+2026-05-01 13:34:13 | INFO     | bot.orders | Order 11501784 filled -- status=FILLED, executedQty=0.00100000, avgPrice=0

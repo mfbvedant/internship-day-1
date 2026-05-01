@@ -20,6 +20,7 @@ logger = get_logger(__name__)
 
 # -- Constants ----------------------------------------------------------------
 BASE_URL = "https://testnet.binancefuture.com"
+SPOT_TESTNET_URL = "https://testnet.binance.vision"
 RECV_WINDOW = 5000  # ms tolerance for timestamp drift
 
 
@@ -67,6 +68,13 @@ class BinanceClient:
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
         self._time_offset: int = 0  # ms difference: server - local
+
+        # Auto-detect API prefix: /fapi/v1 for Futures, /api/v3 for Spot
+        if "binancefuture" in self.base_url:
+            self._api_prefix = "/fapi/v1"
+        else:
+            self._api_prefix = "/api/v3"
+        logger.info("Using API prefix: %s", self._api_prefix)
 
         if not self.api_key or not self.api_secret:
             logger.warning(
@@ -188,8 +196,8 @@ class BinanceClient:
     # -- Public endpoints (no signature) --------------------------------------
 
     def get_server_time(self) -> Dict[str, Any]:
-        """Return the exchange server time (``/fapi/v1/time``)."""
-        data = self._request("GET", "/fapi/v1/time")
+        """Return the exchange server time."""
+        data = self._request("GET", f"{self._api_prefix}/time")
         logger.info("Server time: %s", data.get("serverTime"))
         return data
 
@@ -203,7 +211,7 @@ class BinanceClient:
         params: Dict[str, Any] = {}
         if symbol:
             params["symbol"] = symbol.upper()
-        data = self._request("GET", "/fapi/v1/exchangeInfo", params=params)
+        data = self._request("GET", f"{self._api_prefix}/exchangeInfo", params=params)
         logger.info(
             "Exchange info fetched -- %d symbol(s)",
             len(data.get("symbols", [])),
@@ -224,8 +232,21 @@ class BinanceClient:
 
         for s in info.get("symbols", []):
             if s["symbol"] == symbol:
-                qty_precision = s.get("quantityPrecision", 3)
-                price_precision = s.get("pricePrecision", 2)
+                # Futures uses quantityPrecision; Spot uses LOT_SIZE stepSize
+                qty_precision = s.get("quantityPrecision", None)
+                price_precision = s.get("pricePrecision", None)
+
+                # Spot testnet: derive precision from filters
+                if qty_precision is None or price_precision is None:
+                    for f in s.get("filters", []):
+                        if f.get("filterType") == "LOT_SIZE" and qty_precision is None:
+                            step = f.get("stepSize", "0.001")
+                            qty_precision = max(0, len(step.rstrip('0').split('.')[-1]))
+                        if f.get("filterType") == "PRICE_FILTER" and price_precision is None:
+                            tick = f.get("tickSize", "0.01")
+                            price_precision = max(0, len(tick.rstrip('0').split('.')[-1]))
+                    qty_precision = qty_precision or 3
+                    price_precision = price_precision or 2
 
                 # Extract min quantity from LOT_SIZE filter if available
                 min_qty = 0.001  # safe default
@@ -263,7 +284,7 @@ class BinanceClient:
             )
         """
         logger.info("Placing order: %s", params)
-        data = self._request("POST", "/fapi/v1/order", params=params, signed=True)
+        data = self._request("POST", f"{self._api_prefix}/order", params=params, signed=True)
         logger.info(
             "Order placed -- orderId=%s, status=%s",
             data.get("orderId"),
@@ -279,7 +300,7 @@ class BinanceClient:
             order_id: Numeric order ID returned by :meth:`place_order`.
         """
         params = {"symbol": symbol.upper(), "orderId": order_id}
-        data = self._request("GET", "/fapi/v1/order", params=params, signed=True)
+        data = self._request("GET", f"{self._api_prefix}/order", params=params, signed=True)
         logger.info(
             "Order %s status: %s",
             order_id,

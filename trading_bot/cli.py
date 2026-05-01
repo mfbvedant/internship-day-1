@@ -73,6 +73,12 @@ def build_parser() -> argparse.ArgumentParser:
         dest="api_secret",
         help="Binance API secret (falls back to BINANCE_API_SECRET env var)",
     )
+    parser.add_argument(
+        "--base-url",
+        default="https://testnet.binancefuture.com",
+        dest="base_url",
+        help="Testnet base URL (default: Futures testnet)",
+    )
 
     return parser
 
@@ -98,6 +104,7 @@ def main() -> None:
         client = BinanceClient(
             api_key=args.api_key,
             api_secret=args.api_secret,
+            base_url=args.base_url,
         )
 
         # Place the order (validates → previews → sends → formats)
