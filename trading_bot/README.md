@@ -14,6 +14,9 @@ trading_bot/
 │   ├── orders.py            # Order validation, placement, and formatting
 │   ├── validators.py        # Input validation functions
 │   └── logging_config.py    # Dual-output logging (console + rotating file)
+├── logs/
+│   ├── market_order.log     # Sample log: MARKET BUY order
+│   └── limit_order.log      # Sample log: LIMIT SELL order
 ├── cli.py                   # CLI entry point (argparse)
 ├── requirements.txt         # Python dependencies
 └── README.md                # This file
